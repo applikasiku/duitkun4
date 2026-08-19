@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0A3CA0">
+  <title>DUITKU</title>
+  <meta name="description" content="DUITKU — Aplikasi management keuangan pribadi & pencatatan hutang.">
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DUITKU">
+
+  <!-- Apple splash screens (iOS tidak baca manifest untuk splash, butuh tag manual per ukuran) -->
+  <link rel="apple-touch-startup-image" href="splash/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+  <link rel="apple-touch-startup-image" href="splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+<!-- ============ SPLASH SCREEN (in-app, semua platform) ============ -->
+<div id="appSplash" class="app-splash">
+  <img src="icons/icon-512.png" alt="DUITKU" class="app-splash-logo">
+  <div class="app-splash-title">DUITKU</div>
+  <div class="app-splash-sub">Management Keuangan &amp; Hutang</div>
+  <div class="app-splash-spinner"></div>
+</div>
+
+
+<div id="toast" class="toast"></div>
+<div id="loadingOverlay" class="loading-overlay hidden"><div class="spinner"></div></div>
+
+<!-- ============ LOCK SCREEN (PIN + SIDIK JARI) ============ -->
+<div class="lock-screen" id="lockScreen">
+  <img src="icons/icon-512.png" alt="DUITKU" class="lock-logo-img">
+  <div class="lock-title">DUITKU</div>
+  <div class="lock-sub" id="lockSub">Masukkan PIN untuk membuka</div>
+  <div class="pin-dots" id="pinDots">
+    <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+    <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+  </div>
+  <div class="keypad" id="keypad">
+    <div class="key" data-k="1">1</div><div class="key" data-k="2">2</div><div class="key" data-k="3">3</div>
+    <div class="key" data-k="4">4</div><div class="key" data-k="5">5</div><div class="key" data-k="6">6</div>
+    <div class="key" data-k="7">7</div><div class="key" data-k="8">8</div><div class="key" data-k="9">9</div>
+    <div class="key key-bio" id="btnBiometric">🔒</div><div class="key" data-k="0">0</div><div class="key key-del" id="btnDel">⌫</div>
+  </div>
+</div>
+
+<div class="app hidden" id="appRoot">
+
+  <!-- ============ HEADER APP (desktop-ish top brand, hidden on small handled via css) ============ -->
+
+  <!-- ============ SCREEN: BERANDA ============ -->
+  <section class="screen active" id="screen-beranda">
+    <div class="statusbar-space"></div>
+    <div class="header-green">
+      <div class="header-row">
+        <div>
+          <div class="h-title">Dashboard</div>
+          <div class="h-sub">Ringkasan Keuangan Anda</div>
+        </div>
+        <div class="bell">🔔</div>
+      </div>
+      <div class="saldo-card">
+        <div class="saldo-label">Saldo Total</div>
+        <div class="saldo-value" id="saldoTotal">Rp 0</div>
+        <div class="saldo-caption">Total Pemasukan − Pengeluaran</div>
+      </div>
+    </div>
+
+    <div class="content-pad">
+      <div class="row-2col">
+        <div class="mini-card">
+          <div class="mini-label">Pemasukan <span class="ic-up">↑</span></div>
+          <div class="mini-value income" id="pemasukanBulanIni">Rp 0</div>
+        </div>
+        <div class="mini-card">
+          <div class="mini-label">Pengeluaran <span class="ic-down">↓</span></div>
+          <div class="mini-value expense" id="pengeluaranBulanIni">Rp 0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>Ringkasan Bulan Ini</span>
+          <span class="chip" id="bulanChip">-</span>
+        </div>
+        <div class="donut-row">
+          <canvas id="chartRingkasan" width="140" height="140"></canvas>
+          <div class="legend" id="legendRingkasan"></div>
+        </div>
+      </div>
+
+      <div class="quote-card">
+        <div class="quote-mark">"</div>
+        <div class="quote-text" id="quoteText">Memuat quote...</div>
+        <div class="quote-author" id="quoteAuthor"></div>
+        <button class="quote-refresh" onclick="loadQuote()">↻ Quote baru</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>📡 Info Realtime</span>
+          <span class="link" onclick="loadLiveAssistance()">↻ Refresh</span>
+        </div>
+        <div class="live-grid" id="liveGrid">
+          <div class="live-item"><div class="live-label">💵 Kurs USD</div><div class="live-value" id="liveKurs">Memuat...</div></div>
+          <div class="live-item"><div class="live-label">🥇 Harga Emas</div><div class="live-value" id="liveEmas">Memuat...</div></div>
+          <div class="live-item"><div class="live-label">📈 IHSG</div><div class="live-value" id="liveIhsg">Memuat...</div></div>
+          <div class="live-item"><div class="live-label">🕌 Sholat <span id="liveCity"></span></div><div class="live-value" id="liveSholat">Memuat...</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>Transaksi Terbaru</span>
+          <span class="link" onclick="goScreen('transaksi')">Lihat Semua</span>
+        </div>
+        <div id="listTerbaru"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: TRANSAKSI ============ -->
+  <section class="screen" id="screen-transaksi">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="h-title-dark">Transaksi</div>
+        <div class="icon-btn" onclick="document.getElementById('searchBox').classList.toggle('hidden')">🔍</div>
+      </div>
+      <input id="searchBox" class="search-box hidden" placeholder="Cari transaksi..." oninput="renderTransaksiList()">
+      <div class="tabs">
+        <div class="tab active" data-tipe="Semua" onclick="setTrxFilter('Semua', this)">Semua</div>
+        <div class="tab" data-tipe="Pemasukan" onclick="setTrxFilter('Pemasukan', this)">Pemasukan</div>
+        <div class="tab" data-tipe="Pengeluaran" onclick="setTrxFilter('Pengeluaran', this)">Pengeluaran</div>
+      </div>
+    </div>
+    <div class="content-pad" id="transaksiListWrap"></div>
+  </section>
+
+  <!-- ============ SCREEN: TAMBAH TRANSAKSI ============ -->
+  <section class="screen" id="screen-tambah">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="icon-btn" onclick="goScreen('beranda')">←</div>
+        <div class="h-title-dark">Tambah Transaksi</div>
+        <div style="width:32px"></div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div class="segment">
+        <div class="segment-btn active" id="segPemasukan" onclick="setFormTipe('Pemasukan')">Pemasukan</div>
+        <div class="segment-btn" id="segPengeluaran" onclick="setFormTipe('Pengeluaran')">Pengeluaran</div>
+      </div>
+
+      <label class="field-label">Kategori</label>
+      <select class="field-input" id="inpKategori"></select>
+
+      <label class="field-label">Jumlah</label>
+      <div class="rp-input">
+        <span>Rp</span>
+        <input type="number" id="inpJumlah" placeholder="0">
+      </div>
+
+      <label class="field-label">Tanggal</label>
+      <input type="date" class="field-input" id="inpTanggal">
+
+      <label class="field-label">Catatan (Opsional)</label>
+      <div class="input-with-btn">
+        <textarea class="field-input" id="inpCatatan" rows="3" placeholder="Tulis catatan..."></textarea>
+        <button type="button" class="scan-btn" onclick="openScanner()">📷 Scan Barcode</button>
+      </div>
+
+      <label class="field-label">Upload Struk (Opsional)</label>
+      <div class="upload-box" id="uploadBox" onclick="document.getElementById('fileStruk').click()">
+        <div id="uploadPreviewWrap">📷 Ketuk untuk upload foto struk</div>
+      </div>
+      <input type="file" id="fileStruk" accept="image/*" capture="environment" class="hidden" onchange="handleStrukUpload(event)">
+
+      <button class="btn-primary" id="btnSimpanTrx" onclick="submitTransaksi()">Simpan Transaksi</button>
+    </div>
+  </section>
+
+  <!-- ============ MODAL: SCAN BARCODE ============ -->
+  <div class="scanner-modal hidden" id="scannerModal">
+    <div class="scanner-header">
+      <span>Scan Barcode Produk</span>
+      <div class="icon-btn light" onclick="closeScanner()">✕</div>
+    </div>
+    <div id="scannerReader"></div>
+    <div class="scanner-hint">Arahkan kamera ke barcode struk/produk</div>
+  </div>
+
+  <!-- ============ SCREEN: HUTANG ============ -->
+  <section class="screen" id="screen-hutang">
+    <div class="statusbar-space"></div>
+    <div class="header-green">
+      <div class="header-row">
+        <div class="h-title">Hutang</div>
+        <div class="icon-btn light" onclick="openAddDebt()">+</div>
+      </div>
+      <div class="tabs light">
+        <div class="tab-light active" data-arah="Saya Hutang" onclick="setDebtFilter('Saya Hutang', this)">Hutang Saya</div>
+        <div class="tab-light" data-arah="Orang Hutang ke Saya" onclick="setDebtFilter('Orang Hutang ke Saya', this)">Orang Lain Hutang</div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div class="total-hutang-card">
+        <div class="saldo-label" id="totalHutangLabel">Total Hutang Saya</div>
+        <div class="saldo-value" id="totalHutangValue">Rp 0</div>
+        <div class="hutang-caption">
+          <span>Belum Lunas</span>
+          <span id="jumlahOrangHutang">0 Orang</span>
+        </div>
+      </div>
+      <div id="listHutang"></div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: TAMBAH HUTANG ============ -->
+  <section class="screen" id="screen-tambah-hutang">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="icon-btn" onclick="goScreen('hutang')">←</div>
+        <div class="h-title-dark">Tambah Hutang</div>
+        <div style="width:32px"></div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div class="segment">
+        <div class="segment-btn active" id="segSayaHutang" onclick="setDebtFormArah('Saya Hutang')">Saya Hutang</div>
+        <div class="segment-btn" id="segOrangHutang" onclick="setDebtFormArah('Orang Hutang ke Saya')">Orang Hutang ke Saya</div>
+      </div>
+      <label class="field-label">Nama</label>
+      <input class="field-input" id="inpNamaHutang" placeholder="Nama orang">
+      <label class="field-label">No. Telepon (Opsional)</label>
+      <input class="field-input" id="inpTeleponHutang" placeholder="08xxxxxxxxxx">
+      <label class="field-label">Jumlah</label>
+      <div class="rp-input"><span>Rp</span><input type="number" id="inpJumlahHutang" placeholder="0"></div>
+      <label class="field-label">Tanggal Pinjam</label>
+      <input type="date" class="field-input" id="inpTanggalPinjam">
+      <label class="field-label">Jatuh Tempo</label>
+      <input type="date" class="field-input" id="inpJatuhTempo">
+      <label class="field-label">Keterangan (Opsional)</label>
+      <textarea class="field-input" id="inpKeteranganHutang" rows="2" placeholder="Untuk apa..."></textarea>
+      <button class="btn-primary" onclick="submitDebt()">Simpan Hutang</button>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: DETAIL HUTANG ============ -->
+  <section class="screen" id="screen-detail-hutang">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="icon-btn" onclick="goScreen('hutang')">←</div>
+        <div class="h-title-dark">Detail Hutang</div>
+        <div class="icon-btn" onclick="confirmDeleteDebt()">⋮</div>
+      </div>
+    </div>
+    <div class="content-pad" id="detailHutangWrap"></div>
+  </section>
+
+  <!-- ============ SCREEN: LAPORAN ============ -->
+  <section class="screen" id="screen-laporan">
+    <div class="statusbar-space"></div>
+    <div class="header-green">
+      <div class="header-row">
+        <div class="h-title">Laporan</div>
+        <div style="width:32px"></div>
+      </div>
+      <div class="tabs light">
+        <div class="tab-light active" data-rtab="ringkasan" onclick="setReportTab('ringkasan', this)">Ringkasan</div>
+        <div class="tab-light" data-rtab="pemasukan" onclick="setReportTab('pemasukan', this)">Pemasukan</div>
+        <div class="tab-light" data-rtab="pengeluaran" onclick="setReportTab('pengeluaran', this)">Pengeluaran</div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div class="card">
+        <div class="card-header"><span id="laporanBulanLabel">-</span></div>
+        <div class="report-row"><span class="dot income-dot"></span>Total Pemasukan <b class="right income" id="rPemasukan">Rp 0</b></div>
+        <div class="report-row"><span class="dot expense-dot"></span>Total Pengeluaran <b class="right expense" id="rPengeluaran">Rp 0</b></div>
+        <div class="report-row"><span class="dot saldo-dot"></span>Saldo Bersih <b class="right" id="rSaldoBersih">Rp 0</b></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span>Grafik Pengeluaran</span></div>
+        <div class="donut-row">
+          <canvas id="chartLaporan" width="150" height="150"></canvas>
+          <div class="legend" id="legendLaporan"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: PROFILE ============ -->
+  <section class="screen" id="screen-profile">
+    <div class="statusbar-space"></div>
+    <div class="header-green">
+      <div class="header-row"><div class="h-title">Profil</div></div>
+      <div class="profile-card">
+        <div class="profile-avatar" id="profileAvatar">?</div>
+        <div>
+          <div class="profile-name" id="profileName">Pengguna</div>
+          <div class="profile-loc" id="profileLoc">📍 -</div>
+        </div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <button class="btn-primary dashboard-btn" onclick="goScreen('dashboard')">📊 Masuk Dashboard</button>
+
+      <div class="card menu-item" onclick="goScreen('pengaturan')">⚙️ Pengaturan &amp; Kategori<span class="menu-arrow">›</span></div>
+      <div class="card menu-item" onclick="openEditProfile()">🧑 Ubah Nama &amp; Lokasi<span class="menu-arrow">›</span></div>
+      <div class="card menu-item" onclick="openChangePin()">🔒 Ubah PIN Keamanan<span class="menu-arrow">›</span></div>
+      <div class="card menu-item">☁️ Backup Data Otomatis<span class="menu-arrow">›</span></div>
+      <div class="card menu-item" onclick="google.script.run.setupSheets()">🛠️ Setup Ulang Sheet<span class="menu-arrow">›</span></div>
+      <div class="card menu-item" onclick="lockNow()">🔐 Kunci Aplikasi Sekarang<span class="menu-arrow">›</span></div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: DASHBOARD (ringkasan kelola semua) ============ -->
+  <section class="screen" id="screen-dashboard">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="icon-btn" onclick="goScreen('profile')">←</div>
+        <div class="h-title-dark">Dashboard</div>
+        <div style="width:32px"></div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div class="row-2col">
+        <div class="mini-card"><div class="mini-label">Saldo Total</div><div class="mini-value" id="dbSaldo">Rp 0</div></div>
+        <div class="mini-card"><div class="mini-label">Anggaran Terpakai</div><div class="mini-value" id="dbAnggaran">Rp 0</div></div>
+      </div>
+      <div class="dash-grid">
+        <div class="dash-tile" onclick="goScreen('transaksi')"><div class="dash-icon">⇄</div><div>Pemasukan &amp; Pengeluaran</div></div>
+        <div class="dash-tile" onclick="goScreen('planning')"><div class="dash-icon">🎯</div><div>Planning</div></div>
+        <div class="dash-tile" onclick="goScreen('hutang')"><div class="dash-icon">🤝</div><div>Utang Piutang</div></div>
+        <div class="dash-tile" onclick="goScreen('planning')"><div class="dash-icon">🎒</div><div>Uang Sekolah Anak</div></div>
+        <div class="dash-tile" onclick="goScreen('laporan')"><div class="dash-icon">📊</div><div>Laporan</div></div>
+        <div class="dash-tile" onclick="goScreen('pengaturan')"><div class="dash-icon">⚙️</div><div>Pengaturan</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span>Ringkasan Utang Piutang</span></div>
+        <div class="report-row"><span>Hutang Saya</span><b class="right expense" id="dbHutangSaya">Rp 0</b></div>
+        <div class="report-row"><span>Piutang Saya</span><b class="right income" id="dbPiutang">Rp 0</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span>🎒 Target Pendidikan Anak</span></div>
+        <div id="dbSekolahGoals"><div class="empty-state">Belum ada target pendidikan</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN: PLANNING ============ -->
+  <section class="screen" id="screen-planning">
+    <div class="statusbar-space"></div>
+    <div class="header-green">
+      <div class="header-row">
+        <div class="h-title">Planning</div>
+        <div class="icon-btn light" onclick="openAddPlanning()">+</div>
+      </div>
+      <div class="tabs light">
+        <div class="tab-light active" data-ptab="anggaran" onclick="setPlanningTab('anggaran', this)">Anggaran Bulanan</div>
+        <div class="tab-light" data-ptab="target" onclick="setPlanningTab('target', this)">Target Tabungan</div>
+      </div>
+    </div>
+    <div class="content-pad">
+      <div id="planningAnggaranWrap"></div>
+      <div id="planningTargetWrap" class="hidden"></div>
+    </div>
+  </section>
+
+  <!-- ============ MODAL: TAMBAH ANGGARAN ============ -->
+  <div class="bottom-sheet-overlay hidden" id="budgetModal">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Tambah Anggaran Bulanan</div>
+      <label class="field-label">Kategori</label>
+      <select class="field-input" id="budgetKategori"></select>
+      <label class="field-label">Batas Anggaran</label>
+      <div class="rp-input"><span>Rp</span><input type="number" id="budgetJumlah" placeholder="0"></div>
+      <button class="btn-primary" onclick="submitBudget()">Simpan Anggaran</button>
+      <button class="btn-secondary" onclick="closeBudgetModal()">Batal</button>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: TAMBAH TARGET TABUNGAN ============ -->
+  <div class="bottom-sheet-overlay hidden" id="goalModal">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Tambah Target Tabungan</div>
+      <label class="field-label">Nama Target</label>
+      <input class="field-input" id="goalNama" placeholder="mis. Uang Sekolah Anak">
+      <label class="field-label">Jumlah Target</label>
+      <div class="rp-input"><span>Rp</span><input type="number" id="goalTarget" placeholder="0"></div>
+      <label class="field-label">Tanggal Target (Opsional)</label>
+      <input type="date" class="field-input" id="goalTanggal">
+      <button class="btn-primary" onclick="submitGoal()">Simpan Target</button>
+      <button class="btn-secondary" onclick="closeGoalModal()">Batal</button>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: EDIT PROFILE ============ -->
+  <div class="bottom-sheet-overlay hidden" id="profileModal">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Ubah Nama &amp; Lokasi</div>
+      <label class="field-label">Nama</label>
+      <input class="field-input" id="profileNameInput" placeholder="Nama kamu">
+      <label class="field-label">Kota (untuk jadwal sholat)</label>
+      <input class="field-input" id="profileCityInput" placeholder="mis. Purbalingga">
+      <label class="field-label">Negara</label>
+      <input class="field-input" id="profileCountryInput" placeholder="Indonesia">
+      <button class="btn-primary" onclick="submitProfile()">Simpan</button>
+      <button class="btn-secondary" onclick="closeEditProfile()">Batal</button>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN: PENGATURAN ============ -->
+  <section class="screen" id="screen-pengaturan">
+    <div class="statusbar-space light"></div>
+    <div class="header-white">
+      <div class="header-row">
+        <div class="icon-btn" onclick="goScreen('profile')">←</div>
+        <div class="h-title-dark">Pengaturan</div>
+        <div style="width:32px"></div>
+      </div>
+    </div>
+    <div class="content-pad">
+
+      <div class="card">
+        <div class="card-header"><span>🔒 Keamanan</span></div>
+        <div class="settings-row" onclick="openChangePin()">
+          <span>Ubah PIN</span><span class="menu-arrow">›</span>
+        </div>
+        <div class="settings-row">
+          <span>Login Sidik Jari</span>
+          <label class="switch">
+            <input type="checkbox" id="toggleBiometric" onchange="toggleBiometric()">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span>🏷️ Kelola Kategori</span>
+          <span class="link" onclick="openAddCategory()">+ Tambah</span>
+        </div>
+        <div id="categoryManageList"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ MODAL: TAMBAH/EDIT KATEGORI ============ -->
+  <div class="bottom-sheet-overlay hidden" id="categoryModal">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title" id="categoryModalTitle">Tambah Kategori</div>
+      <label class="field-label">Nama Kategori</label>
+      <input class="field-input" id="catNama" placeholder="mis. Kebutuhan Anak">
+      <label class="field-label">Tipe</label>
+      <div class="segment">
+        <div class="segment-btn active" id="catTipePemasukan" onclick="setCatTipe('Pemasukan')">Pemasukan</div>
+        <div class="segment-btn" id="catTipePengeluaran" onclick="setCatTipe('Pengeluaran')">Pengeluaran</div>
+      </div>
+      <label class="field-label">Icon (emoji)</label>
+      <input class="field-input" id="catIcon" placeholder="🏷️" maxlength="4">
+      <label class="field-label">Warna</label>
+      <input type="color" class="field-input color-input" id="catWarna" value="#1B7A3D">
+      <button class="btn-primary" onclick="saveCategory()">Simpan Kategori</button>
+      <button class="btn-secondary" onclick="closeCategoryModal()">Batal</button>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: UBAH PIN ============ -->
+  <div class="bottom-sheet-overlay hidden" id="pinModal">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Ubah PIN</div>
+      <label class="field-label">PIN Lama</label>
+      <input type="password" inputmode="numeric" maxlength="6" class="field-input" id="oldPinInput" placeholder="••••••">
+      <label class="field-label">PIN Baru (6 digit)</label>
+      <input type="password" inputmode="numeric" maxlength="6" class="field-input" id="newPinInput" placeholder="••••••">
+      <label class="field-label">Konfirmasi PIN Baru</label>
+      <input type="password" inputmode="numeric" maxlength="6" class="field-input" id="confirmPinInput" placeholder="••••••">
+      <button class="btn-primary" onclick="submitChangePin()">Simpan PIN Baru</button>
+      <button class="btn-secondary" onclick="closeChangePin()">Batal</button>
+    </div>
+  </div>
+
+  <!-- ============ BOTTOM NAV ============ -->
+  <div class="bottom-nav">
+    <div class="nav-item active" data-nav="beranda" onclick="goScreen('beranda')">
+      <div class="nav-icon">🏠</div><div class="nav-label">Home</div>
+    </div>
+    <div class="nav-item" data-nav="transaksi" onclick="goScreen('transaksi')">
+      <div class="nav-icon">⇄</div><div class="nav-label">Transaksi</div>
+    </div>
+    <div class="nav-add" onclick="goScreen('tambah')">+</div>
+    <div class="nav-item" data-nav="planning" onclick="goScreen('planning')">
+      <div class="nav-icon">🎯</div><div class="nav-label">Planning</div>
+    </div>
+    <div class="nav-item" data-nav="profile" onclick="goScreen('profile')">
+      <div class="nav-icon">👤</div><div class="nav-label">Profil</div>
+    </div>
+  </div>
+
+</div>
+
+
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
